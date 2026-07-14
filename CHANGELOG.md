@@ -1,0 +1,515 @@
+# Changelog
+
+## [Unreleased]
+
+### Added
+- Implemented Step 23 AI Maintenance Planner:
+  - added backend `maintenance` module with layered `handler`, `service`, `repository`, `model`, and `dto`
+  - added migration `000013_maintenance_planner`:
+    - creates `app.property_profiles`
+    - creates `app.maintenance_tasks`
+    - seeds feature flag key `ai_maintenance_planner`
+  - implemented deterministic property-aware maintenance planning:
+    - base rules by property type (`house`, `apartment`, etc.)
+    - transparent rule enhancements for older homes and coastal locations
+    - generated recurring maintenance tasks with due dates and status (`upcoming`, `completed`, `overdue`)
+  - added customer-protected planner APIs:
+    - `POST /api/v1/properties`
+    - `GET /api/v1/properties`
+    - `GET /api/v1/properties/{id}`
+    - `POST /api/v1/properties/{id}/generate-maintenance-plan`
+    - `GET /api/v1/properties/{id}/maintenance-tasks`
+    - `POST /api/v1/maintenance/{taskId}/complete`
+  - integrated feature-flag gating for planner workflows:
+    - planner endpoints return safe disabled behavior when `ai_maintenance_planner` is off
+    - core marketplace flows continue unaffected
+  - added frontend customer maintenance experience:
+    - new page `/customer/home-maintenance`
+    - reusable components:
+      - `MaintenanceDashboard`
+      - `MaintenanceTimeline`
+      - `MaintenanceTaskCard`
+      - `MaintenanceReminderBadge`
+    - property profile creation, plan generation, timeline display, and task completion actions
+    - direct “Find tradies” links from maintenance tasks via category slugs
+  - updated architecture/business/requirements documentation and decision log to reflect advisory, deterministic maintenance planning behavior
+- Implemented Step 22 Tradie Availability Heatmap:
+  - added backend `availability` module with layered `handler`, `service`, `repository`, `model`, and `dto`
+  - added deterministic availability APIs:
+    - `GET /api/v1/availability/categories`
+    - `GET /api/v1/availability/suburbs`
+    - `GET /api/v1/availability`
+  - implemented practical, explainable scoring from marketplace signals:
+    - active tradie supply
+    - recent quote activity
+    - lead acceptance ratio
+    - completion ratio
+    - mapped to `high` / `medium` / `low` levels
+  - integrated feature-flag gating (`tradie_availability_heatmap`) with safe disabled fallback payloads
+  - added reusable frontend availability UI components:
+    - `AvailabilityBadge`
+    - `AvailabilityIndicator`
+    - `CategoryAvailabilityCard`
+    - `CategoryAvailabilityMap`
+    - `SuburbAvailabilityMap`
+  - integrated visible availability UX into:
+    - `/tradies` discovery page
+    - `/categories` page
+    - `/start-job` guest job wizard location step
+  - added availability service unit tests for scoring levels, validation, and feature-flag fallback behavior
+- Implemented Step 21 Smart Lead Matching:
+  - extended existing backend `matching` module with deterministic lead-fit scoring, explainable reasons, and score breakdown persistence
+  - added lead routing persistence fields and migration:
+    - `lead_score`
+    - `lead_reason`
+    - `score_breakdown`
+    - `routed_at`
+  - integrated feature-flag control (`smart_lead_matching`) into routing generation with graceful fallback:
+    - enabled: advanced weighted lead-fit scoring
+    - disabled/failure: baseline deterministic matching remains active
+  - added lead-first and admin diagnostic APIs while keeping legacy compatibility:
+    - `GET /api/v1/jobs/{id}/lead-matches`
+    - `GET /api/v1/tradie/leads`
+    - `GET /api/v1/tradie/leads/{id}`
+    - `GET /api/v1/admin/jobs/{id}/lead-matches`
+    - retained `/matches` routes for backward compatibility
+  - updated quote transport aliases to support lead-first wording:
+    - `POST /api/v1/tradie/leads/{matchId}/quotes`
+    - `GET /api/v1/tradie/leads/{matchId}/quotes`
+  - added tradie lead scoring UI with reusable components:
+    - `LeadScoreCard`
+    - `LeadReasonList`
+    - `LeadPriorityBadge`
+    - `LeadSummaryCard`
+    - `LeadScoreBreakdown`
+  - added new tradie lead pages:
+    - `/tradie/leads`
+    - `/tradie/leads/[id]`
+    - legacy `/tradie/matches*` routes now redirect to lead-first routes
+  - added admin lead-match diagnostics page:
+    - `/admin/jobs/[id]/matches`
+    - linked from admin jobs table for governance/debug visibility
+  - updated customer job detail flow to consume lead-match endpoint and show fit-routing context text
+  - hardened auth-guard hydration behavior to prevent client/server mismatch flashes on protected layouts
+- Implemented Step 20 Job Photo AI Diagnosis:
+  - added backend `imagediagnosis` module with layered `handler`, `service`, `repository`, `model`, and `dto`
+  - added image diagnosis endpoint:
+    - `POST /api/v1/jobs/image-diagnosis`
+  - implemented secure multipart upload handling with validation:
+    - allowed file types: `jpg`, `jpeg`, `png`, `webp`
+    - max size: `10MB`
+    - payload safety checks and image validation
+  - added provider-swappable object storage abstraction:
+    - `internal/platform/storage` with local filesystem implementation
+    - upload path pattern: `uploads/jobs/{job_id}/images/*`
+  - added AI vision abstraction:
+    - `backend/internal/ai/vision_client.go` for OpenAI-compatible vision diagnosis
+  - implemented deterministic issue-to-category mapping and tradie recommendations
+  - integrated feature-flag control (`job_photo_ai_diagnosis`) with required behavior:
+    - when disabled, image upload still succeeds and AI analysis is skipped
+  - added reusable frontend image-diagnosis components:
+    - `JobImageUploader`
+    - `AnalysisLoadingState`
+    - `DiagnosisResultCard`
+    - `RecommendedTradesList`
+  - integrated diagnosis flow into:
+    - guest customer job wizard (`/start-job`, Photos step)
+    - authenticated customer job creation page (`/customer/jobs/new`)
+  - added frontend API client for multipart diagnosis calls:
+    - `frontend/src/lib/api/imagediagnosis.ts`
+  - extended shared frontend API client to support `FormData` uploads
+- Implemented Step 19 Smart Quote Comparison:
+  - added backend `quoteanalysis` module with layered `handler`, `service`, `repository`, `model`, and `dto`
+  - added customer comparison endpoint:
+    - `GET /api/v1/jobs/{jobId}/quote-comparison`
+  - implemented deterministic quote scoring (0-100) using weighted signals:
+    - price competitiveness (40%)
+    - tradie rating (30%)
+    - response speed (15%)
+    - distance/proximity (10%)
+    - completion-rate hint (5%)
+  - implemented insight generation badges:
+    - `Best Value`, `Fastest Response`, `Top Rated`, `Closest Tradie`, `Recommended`
+  - integrated backend feature-flag control (`smart_quote_comparison`) with safe fallback output when disabled
+  - added service-layer tests for scoring, fallback behavior, and validation edge cases
+  - updated customer job detail UI to consume quote comparison API and render:
+    - responsive comparison table/card views
+    - score indicators
+    - color-coded insight badges
+    - recommendation highlighting
+  - kept fallback simple quote list behavior in frontend when comparison is disabled/unavailable
+- Implemented admin-controlled feature flag system:
+  - added backend `featureflags` module with layered `handler`, `service`, `repository`, `model`, and `dto`
+  - added feature flag APIs:
+    - `GET /api/v1/feature-flags`
+    - `GET /api/v1/admin/feature-flags`
+    - `PUT /api/v1/admin/feature-flags/{key}`
+  - wired admin audit logging for feature flag changes via `app.admin_actions`
+  - integrated AI planner endpoint with runtime flag check (`ai_job_planner`) and safe disabled response
+  - completed feature-flag migration pair by adding `000011_feature_flags.down.sql`
+  - added frontend feature-flag runtime provider and hook for centralized UI gating
+  - added admin UI page `/admin/feature-flags` and admin sidebar navigation link
+  - gated optional UI/flows behind flags with graceful fallback behavior:
+    - guest customer job wizard
+    - guest tradie onboarding wizard
+    - demo/preview dashboard routes and links
+    - theme switcher visibility
+    - homepage articles/resources section
+    - homepage recommendations/testimonials section
+    - customer smart quote comparison view (fallback to basic quote cards)
+  - updated README and architecture/requirements/AI docs to document feature flag governance
+- Implemented Step 19 MVP Readiness Review:
+  - added automated readiness gate script: `scripts/mvp-readiness.sh`
+  - added `make readiness` target to execute full readiness checks end-to-end
+  - added formal readiness artifact: `docs/engineering/mvp-readiness-review.md`
+  - updated roadmap and README with Step 19 execution + checklist references
+  - readiness gate now validates:
+    - seeded demo environment bootstrap
+    - backend tests
+    - frontend lint/build
+    - API smoke coverage for public/customer/tradie/admin/AI endpoints
+- Implemented Step 18 seed data and demo environment expansion:
+  - upgraded `backend/scripts/seed` to generate a richer, idempotent marketplace dataset spanning:
+    - 10 tradie profiles with mixed verification/featured states
+    - multiple seeded customer accounts and profiles
+    - open/completed/cancelled jobs across key categories and suburbs
+    - deterministic matches, quote states, and review states for end-to-end UI walkthroughs
+  - improved seed script output with dataset summary counts for quick verification
+  - added `make demo-reset` target to fully rebuild demo data (`migrate-down` + `migrate-up` + `demo-seed`)
+  - documented expanded seed behavior and reset workflow in `README.md`
+- Implemented Step 17 AI Job Planner with backend AI integration and guest job wizard integration:
+  - added new AI integration module under `backend/internal/ai`:
+    - `ai_client.go` (OpenAI-compatible JSON-mode client with env-driven enablement)
+    - `job_planner.go` (structured planner service, category ID mapping, deterministic fallback)
+    - `handler.go` (`POST /api/v1/ai/job-planner`)
+  - integrated AI planner endpoint into backend router without requiring auth to support guest-first flow
+  - added optional AI runtime configuration:
+    - `AI_JOB_PLANNER_ENABLED`
+    - `AI_API_BASE_URL`
+    - `AI_MODEL`
+    - `AI_API_KEY`
+    - `AI_TIMEOUT`
+  - integrated planner into `/start-job` flow:
+    - analyzes free-text need before category step
+    - pre-fills suggested category when mapping exists
+    - shows urgency/duration/question hints in UI
+    - keeps category fully editable
+    - falls back cleanly to manual selection if planner is unavailable
+  - added frontend AI API client at `frontend/src/lib/api/ai.ts`
+  - added architecture and product documentation:
+    - `docs/architecture/ai-services.md`
+    - `docs/product/ai-features.md`
+- Upgraded frontend UI system with modern dashboard/analytics interaction patterns while keeping marketplace identity:
+  - updated global design tokens to a cleaner Finder/SaaS blue palette (`#2563EB`, `#1E40AF`, `#0B1F3A`, `#F8FAFC`) with stronger contrast surfaces
+  - switched primary UI typography to `Inter` and heading typography to `Manrope` for clearer hierarchy/readability
+  - replaced simple theme toggle with navbar theme dropdown supporting `Light`, `Dark`, and `System` modes
+  - added reusable analytics UI components:
+    - `Sparkline` mini chart component
+    - `DashboardStatCard` metric card with icon, trend label, and sparkline
+  - upgraded customer/tradie/admin dashboards with graphical stat cards, trend indicators, and chip-based discovery cues
+  - upgraded quote comparison to a market-style comparison table (tradie, rating, price, timeline, response time, status, actions)
+  - upgraded tradie leads list to a market-style table (job type, location, budget, distance, posted, status, action)
+  - improved admin moderation tables with stronger spacing, hover states, and clearer hierarchy
+  - added interactive discovery chip row on `/tradies` and a floating help widget for public pages
+  - refined shared component styling (buttons, inputs, cards) for stronger visual hierarchy and premium readability
+- Fixed public theme hydration and gradient readability regressions:
+  - resolved theme toggle hydration mismatch by stabilizing rendered toggle label and suppressing root theme-class hydration warnings
+  - resolved navbar auth CTA hydration mismatch (`Login` vs `Dashboard`) by rendering hydration-safe auth controls before client mount
+  - corrected gradient surface usage from invalid `bg-[var(--panel-gradient)]` to `bg-[image:var(--panel-gradient)]` with blue fallback backgrounds
+  - enforced panel gradients with explicit `style={{ backgroundImage: "var(--panel-gradient)" }}` and `!bg-primary` on key highlight cards/sections to prevent white fallbacks in light mode
+  - applied the gradient fix across homepage, tradie landing, CTA section, and dashboard highlight cards
+- Applied blue/white readability corrective pass across frontend:
+  - switched app-wide font baseline to `Manrope` with `"Avenir Next", "Segoe UI", sans-serif` fallbacks
+  - set light mode as the default theme on first load while keeping dark mode toggle support
+  - refreshed design tokens to a brighter cobalt/white palette (`#0b5fff` light accent, `#5f9cff` dark accent)
+  - replaced hardcoded white card surfaces with token-based card surfaces to prevent white-text-on-white-background issues
+  - improved location autocomplete matching so postcode queries prioritize and return multiple suburb suggestions (e.g. `2500`)
+- Applied corrective public UX redesign pass focused on readability/contrast and brighter brand direction:
+  - replaced muddy low-contrast palette with brighter royal/cobalt + clean light surfaces
+  - improved dark mode contrast tokens and theme shadows for legibility
+  - increased text sizing and hierarchy across hero, sections, cards, and form labels
+  - strengthened shared UI primitives (`Button`, `Input`, `Card`) for clearer contrast and interaction states
+  - upgraded navbar contrast, active states, CTA labels, and theme toggle readability
+  - improved homepage section rhythm with higher-contrast panel backgrounds and stronger separation
+  - upgraded popular jobs, trust, recommendation, resource, and demo cards for clearer scanning
+  - improved AU location autocomplete UX styling and suggestion readability
+  - expanded AU location dataset to support one-postcode-many-suburb suggestions (notably NSW `2500` now returns multiple suburb options)
+- Expanded the pre-Step-17 public UX redesign into a full conversion-first public marketplace experience:
+  - redesigned homepage with premium multi-section structure:
+    - hero with job-type autocomplete and AU location autocomplete
+    - popular jobs grid (31 service cards)
+    - simplified 3-step customer flow explanation
+    - stronger tradie/business conversion section
+    - trust/support cards, testimonial recommendations, resources/cost-guide cards
+    - preview/demo dashboard section and upgraded footer grouping
+  - added reusable conversion/discovery UI components:
+    - `PopularJobCard`, `TrustCard`, `RecommendationCard`, `ResourceCard`
+    - `LocationAutocompleteInput`, `JobTypeAutocompleteInput`
+    - provider-swappable location abstraction in `frontend/src/lib/location/*`
+  - upgraded guest-first customer wizard (`/start-job`) to 9-step flow including photo placeholder and location autocomplete
+  - upgraded guest-first tradie wizard (`/join-tradie`) with business/service location autocomplete
+  - added light/dark mode support with nav toggle and theme initialization script
+  - improved shared UI consistency across navigation, cards, and public page section hierarchy for better low-digital-literacy usability
+- Implemented pre-Step-17 Conversion UX Redesign + Guest Journey Upgrade:
+  - wired premium public shell with `PremiumNavbar` + `ModernFooter` and updated visual theme usage
+  - redesigned homepage into conversion-focused sections: hero CTA, trust bar, how-it-works, featured categories, featured tradies, dashboard previews, and final CTA
+  - added guest-first customer onboarding wizard at `/start-job` with 8-step guided job posting flow
+  - added guest-first tradie onboarding wizard at `/join-tradie` with guided business setup flow
+  - added dedicated tradie conversion landing page at `/for-tradies`
+  - added read-only preview pages for non-logged-in users:
+    - `/preview/customer-dashboard`
+    - `/preview/tradie-dashboard`
+    - `/preview/business-dashboard`
+  - connected wizard submit flows to existing backend APIs to create/sign in users late in the journey and persist profile/job data
+  - improved dashboard experience visibility with upgraded hero sections and stronger CTA hierarchy across customer/tradie/admin dashboards
+  - refreshed tradie discovery card/filter presentation for a cleaner premium browsing experience
+  - documented new UX demo routes and guest flow behavior in `README.md`
+- Updated documentation source-of-truth for UX/conversion redesign before seed phase:
+  - refreshed product direction for premium, mobile-first, conversion-first UX and guest-first onboarding
+  - added new product strategy document: `docs/product/ux-conversion-strategy.md`
+  - updated customer/tradie/public journey documentation for guest-first and preview/demo experiences
+  - updated requirements docs to include guest-first flows, preview mode, onboarding wizard behavior, and stronger UX quality expectations
+  - updated frontend architecture doc to include onboarding/preview route groups and conversion-oriented layout strategy
+  - updated implementation roadmap and step prompt index to insert a new pre-seed UX redesign step (`Step 17`) and renumber downstream steps (`Seed -> Step 18`, `Readiness -> Step 19`)
+- Populated core business and product context documents:
+  - `docs/business/business-overview.md`
+  - `docs/business/business-model.md`
+  - `docs/product/product-vision.md`
+  - `docs/product/target-users.md`
+- Populated implementation blueprint documentation:
+  - `docs/product/core-user-journeys.md`
+  - `docs/requirements/mvp-scope.md`
+  - `docs/requirements/functional-requirements.md`
+  - `docs/requirements/non-functional-requirements.md`
+  - `docs/requirements/out-of-scope.md`
+  - `docs/architecture/system-architecture.md`
+  - `docs/architecture/frontend-architecture.md`
+  - `docs/architecture/backend-architecture.md`
+  - `docs/architecture/database-design.md`
+  - `docs/architecture/api-conventions.md`
+  - `docs/engineering/code-style.md`
+  - `docs/engineering/branching-and-commit-strategy.md`
+  - `docs/engineering/development-workflow.md`
+  - `docs/engineering/implementation-roadmap.md`
+- Added agent operating framework document:
+  - `docs/prompts/agent-master-context.md`
+- Added full MVP execution roadmap prompt document:
+  - `docs/prompts/step-prompts.md`
+- Implemented Step 01 development bootstrap:
+  - repository root standardized to `.github`, `backend`, `frontend`, `docs`, `scripts`, `tmp`
+  - Go backend skeleton with config, middleware, logging, and `GET /health`
+  - Next.js frontend scaffold with Tailwind, shadcn/ui, ESLint, Prettier, and placeholder routes
+  - Docker Compose stack for frontend, backend, and PostgreSQL
+  - root environment templates, Makefile commands, and README setup guide
+- Implemented Step 02 frontend foundation:
+  - App Router route groups for `(public)`, `(auth)`, `(customer)`, `(tradie)`, `(admin)`
+  - placeholder public routes (`/`, `/categories`, `/tradies`, `/tradies/[id]`)
+  - placeholder auth routes (`/auth/login`, `/auth/register`) using React Hook Form + Zod
+  - dashboard layout skeletons for customer/tradie/admin portals
+  - reusable navigation/layout/form/ui component foundations
+  - API client foundation in `frontend/src/lib/api/client.ts`
+  - auth context foundation in `frontend/src/lib/auth`
+  - TanStack Query provider wiring in app root providers
+  - frontend architecture documentation alignment in `docs/architecture/frontend-architecture.md`
+- Implemented Step 03 backend foundation:
+  - backend structure aligned to modular monolith scaffolding (`cmd`, `internal`, `platform`, `modules`, `migrations`, `scripts`)
+  - centralized config system with environment-driven app/server/database/CORS settings
+  - structured logger foundation and PostgreSQL connection bootstrap
+  - base router with both `/health` and `/api/v1/health`
+  - middleware foundation for request id, recovery, logging, CORS, auth placeholder, and RBAC placeholder
+  - standardized JSON response helpers for success and error envelopes
+  - migration foundation using `golang-migrate` with bootstrap SQL migration and migration runner
+  - README and Makefile updates for backend run and migration commands
+  - backend architecture documentation alignment in `docs/architecture/backend-architecture.md`
+- Implemented Step 04 database foundation refinement:
+  - refactored database platform package into focused files (`connect`, `dsn/url`, `health`, `repository`)
+  - added reusable DB health utility and wired readiness endpoint to use shared health check logic
+  - added base repository utilities (`Executor` interface and `InTx` transaction helper) for future module repositories
+  - validated PostgreSQL connectivity and migration workflow with `golang-migrate` in local Docker development
+- Implemented Step 05 authentication system:
+  - added first backend module `internal/modules/auth` with layered `handler`, `service`, `repository`, `model`, `dto`, and module middleware
+  - added auth migrations for `users`, `roles`, and `user_roles` plus default role seed data (`customer`, `tradie`, `admin`)
+  - implemented `/api/v1/auth/register`, `/api/v1/auth/login`, and protected `/api/v1/auth/me` endpoints
+  - added JWT token manager, auth context middleware (`RequireAuth`, `RequireRole` preparation), and bcrypt password hashing
+  - connected frontend login/register flows to backend auth API and persisted auth session in local storage
+  - added simple authenticated route guard for dashboard layouts
+  - expanded README auth setup/testing instructions and environment variables for JWT config
+- Implemented Step 06 categories system:
+  - added backend categories module with layered `handler`, `service`, `repository`, `model`, and `dto` packages
+  - added categories migration for `categories` table and seeded initial marketplace categories
+  - implemented public category endpoints: `GET /api/v1/categories` and `GET /api/v1/categories/{id}`
+  - implemented admin category endpoints (auth-protected): `POST`, `PUT`, and `DELETE /api/v1/admin/categories`
+  - added service-level slug generation and validation for create/update flows
+  - added frontend public categories page integration with backend API
+  - added admin categories management page (`/admin/categories`) with create/edit/delete UI
+  - added frontend category API client helpers (`getCategories`, `getCategoryById`, admin CRUD helpers)
+  - expanded README with categories API usage examples
+- Implemented Step 07 tradie onboarding system:
+  - added backend tradies module with layered `handler`, `service`, `repository`, `model`, and `dto` packages
+  - added onboarding migration for `tradie_profiles`, `tradie_categories`, and `service_areas`
+  - implemented protected tradie profile endpoints: `POST`, `PUT`, `GET /api/v1/tradies/profile`
+  - implemented public tradie endpoints: `GET /api/v1/tradies` and `GET /api/v1/tradies/{id}`
+  - added onboarding validation for category selection and service area coverage
+  - added frontend tradie onboarding page (`/tradie/profile`) with create/edit profile flow
+  - updated tradie dashboard with onboarding status summary
+  - implemented public tradie listing (`/tradies`) and detail (`/tradies/[id]`) pages backed by live API calls
+  - added reusable frontend components: `TradieCard`, `TradieProfileForm`, `CategorySelector`, and `ServiceAreaSelector`
+  - expanded README with tradie onboarding API usage examples
+- Implemented Step 08 customer profiles system:
+  - added backend customers module with layered `handler`, `service`, `repository`, `model`, and `dto` packages
+  - added customer profiles migration for `customer_profiles`
+  - implemented protected customer profile endpoints: `POST`, `PUT`, and `GET /api/v1/customers/profile`
+  - added customer service validation and service-layer tests for create/update flows
+  - added frontend customer API client helpers (`getCustomerProfile`, `createCustomerProfile`, `updateCustomerProfile`)
+  - added reusable frontend customer components: `CustomerProfileForm`, `CustomerProfileCard`, and `CustomerDashboardHeader`
+  - implemented customer profile page (`/customer/profile`) and upgraded customer dashboard with profile summary
+  - added role-guided dashboard route protection in `RequireAuth` for customer/tradie/admin layouts
+- Implemented Step 09 job posting system:
+  - added backend jobs module with layered `handler`, `service`, `repository`, `model`, and `dto` packages
+  - added jobs migration for `jobs` table and future-ready `job_images` table
+  - implemented protected customer job endpoints: `POST /api/v1/jobs`, `GET /api/v1/jobs`, `GET /api/v1/jobs/{id}`, and `PUT /api/v1/jobs/{id}`
+  - enforced customer-only access on job endpoints and ownership checks via authenticated user -> customer profile mapping
+  - added service validation for job fields, status values, and budget range constraints
+  - enforced edit restrictions so only `open` jobs can be updated
+  - added frontend customer jobs pages: `/customer/jobs`, `/customer/jobs/new`, `/customer/jobs/[id]`
+  - added reusable frontend jobs components: `JobForm`, `JobCard`, `JobDetailsCard`, `JobStatusBadge`
+  - added frontend jobs API client helpers (`createJob`, `getJobs`, `getJobById`, `updateJob`)
+  - updated customer dashboard navigation to route `My Jobs` to `/customer/jobs`
+- Implemented Step 10 matching engine v1:
+  - added backend matching module with layered `handler`, `service`, `repository`, `model`, and `dto` packages
+  - added matching migration for `job_matches` with status constraints and duplicate prevention on `(job_id, tradie_id)`
+  - implemented deterministic candidate selection rules based on category mapping and service area (postcode/suburb) matching
+  - implemented transparent match scoring and persisted `match_reason` values for debugging/explainability
+  - triggered match generation after job creation through jobs service integration
+  - implemented customer match endpoint: `GET /api/v1/jobs/{id}/matches`
+  - implemented tradie match endpoints: `GET /api/v1/tradie/matches` and `GET /api/v1/tradie/matches/{id}`
+  - added tradie match status progression support (`suggested` -> `viewed`) when match detail is opened
+  - added frontend matching API client helpers (`getJobMatches`, `getTradieMatches`, `getTradieMatchById`)
+  - updated customer job detail page to display matched tradies
+  - added tradie matched jobs pages: `/tradie/matches` and `/tradie/matches/[id]`
+  - added reusable matching UI components: `MatchedTradieCard`, `MatchedJobCard`, `MatchScoreBadge`, `MatchReasonNote`
+  - updated tradie dashboard sidebar to include `Matches`
+- Implemented Step 11 quote system with visible customer/tradie workflows:
+  - added backend quotes module with layered `handler`, `service`, `repository`, `model`, and `dto` packages
+  - wired quote schema migration (`quotes`) with one-quote-per-job/tradie constraint and quote status checks
+  - implemented quote endpoints:
+    - `POST /api/v1/tradie/matches/{matchId}/quotes`
+    - `GET /api/v1/tradie/matches/{matchId}/quotes`
+    - `GET /api/v1/jobs/{jobId}/quotes`
+    - `GET /api/v1/quotes/{id}`
+    - `POST /api/v1/quotes/{id}/accept`
+    - `POST /api/v1/quotes/{id}/reject`
+  - enforced quote business rules for tradie eligibility, customer ownership, and quote state transitions
+  - implemented acceptance behavior that rejects competing submitted quotes for the same job and updates competing match statuses
+  - added frontend quote API client and reusable quote UI components:
+    - `QuoteStatusBadge`, `QuoteCard`, `QuoteComparisonList`, `AcceptedQuoteBanner`
+    - `QuoteForm`, `TradieQuotePanel`, `MatchJobDetailsCard`
+  - updated customer job detail page to visibly display quote comparison and accept/reject actions
+  - updated tradie match detail page to visibly support quote submission and quote status/history display
+  - updated customer/tradie dashboard navigation labels to expose quote workflow entry points
+  - added Step 11 API examples and end-to-end UI demo flow to README
+- Implemented Step 12 review system with visible trust and moderation workflows:
+  - added backend reviews module with layered `handler`, `service`, `repository`, `model`, and `dto` packages
+  - added review migration (`reviews`) with status/rating constraints and one-review-per-job/customer/tradie uniqueness
+  - implemented customer review endpoints:
+    - `POST /api/v1/reviews`
+    - `GET /api/v1/jobs/{jobId}/reviews/me`
+  - implemented public trust endpoints:
+    - `GET /api/v1/tradies/{id}/reviews`
+    - `GET /api/v1/tradies/{id}/rating-summary`
+  - implemented admin moderation endpoints:
+    - `GET /api/v1/admin/reviews`
+    - `POST /api/v1/admin/reviews/{id}/hide`
+    - `POST /api/v1/admin/reviews/{id}/publish`
+  - enforced review eligibility rules (job ownership, completed status, accepted quote linkage, duplicate prevention)
+  - implemented dynamic published-rating aggregation and review counts for tradie listing/detail responses
+  - added frontend review API client (`frontend/src/lib/api/reviews.ts`)
+  - added reusable review UI components:
+    - `StarRatingInput`, `StarRatingDisplay`, `ReviewForm`, `ReviewSubmissionCard`
+    - `ReviewCard`, `ReviewList`, `RatingSummaryCard`
+  - updated customer job detail page to include visible review submission/preview flow for completed engagements
+  - updated public tradie listing/detail pages to display rating summaries and customer reviews
+  - added admin review moderation page (`/admin/reviews`) and linked it in admin sidebar navigation
+  - expanded README with review endpoints and Step 12 end-to-end UI verification flow
+- Implemented Step 13 admin tools / marketplace governance:
+  - added backend `admin` module with layered `handler`, `service`, `repository`, `model`, and `dto` packages
+  - added governance migration for tradie verification + featured state and admin audit logging:
+    - `tradie_profiles.verification_status` (`pending|verified|rejected`)
+    - `tradie_profiles.is_featured`
+    - `admin_actions` audit table
+  - added admin dashboard summary endpoint: `GET /api/v1/admin/dashboard/summary`
+  - added admin user governance endpoints: `GET /api/v1/admin/users`, `GET /api/v1/admin/users/{id}`
+  - added admin tradie moderation endpoints:
+    - `GET /api/v1/admin/tradies`
+    - `POST /api/v1/admin/tradies/{id}/verify`
+    - `POST /api/v1/admin/tradies/{id}/reject`
+    - `POST /api/v1/admin/tradies/{id}/feature`
+    - `POST /api/v1/admin/tradies/{id}/unfeature`
+  - added admin job monitoring endpoints: `GET /api/v1/admin/jobs`, `GET /api/v1/admin/jobs/{id}`
+  - moved admin category and review route registration under admin orchestration while preserving existing endpoint paths
+  - enforced admin role checks on all `/api/v1/admin/*` governance endpoints
+  - added admin action audit logging for verification, featuring, category CRUD, and review moderation actions
+  - updated matching candidate selection to include only `verified` tradies
+  - added frontend admin API client foundation (`frontend/src/lib/api/admin.ts`)
+  - added visible admin pages:
+    - `/admin/dashboard`
+    - `/admin/users`
+    - `/admin/tradies`
+    - `/admin/jobs`
+    - `/admin/reviews`
+    - `/admin/categories`
+  - added reusable admin UI components (`AdminStatCard`, `AdminSectionHeader`, `AdminTableToolbar`, `TradieModerationTable`, `VerificationBadge`, `FeaturedBadge`)
+  - updated admin sidebar navigation to expose all governance pages
+  - surfaced verification/featured trust signals on public tradie cards/details and tradie profile page
+- Improved local developer workflow with make-only hybrid runtime:
+  - added `make db-up` and `make db-down` for PostgreSQL-only Docker usage
+  - added `make local-up` convenience target (`db-up` + `migrate-up`)
+  - updated `make frontend` to respect `WEB_PORT` and `API_PORT` via `NEXT_PUBLIC_API_BASE_URL`
+  - added `make help` and `make health` helper targets
+  - documented the hybrid workflow in README
+- Expanded `docs/changelog/decision-log.md` with architecture and engineering governance decisions, including the agent operating framework and roadmap governance decisions.
+- Added demo seed workflow for faster local validation:
+  - root `.env` and `.env.example` now include demo account credentials (admin/customer/tradie)
+  - `backend/scripts/seed` now seeds demo users, profiles, sample jobs, matches, quotes, reviews, and an admin action
+  - Makefile includes `demo-seed` and `demo-ready` targets for one-command setup
+- Improved frontend demo usability:
+  - frontend API client now defaults to `http://localhost:18080` and returns clearer API connectivity errors
+  - login/register now redirect users to role dashboards after auth success
+  - public home and login pages now expose demo credentials and direct links to working flows
+  - navbar now shows authenticated dashboard/logout actions
+- Implemented Step 14 search and filtering improvements for public tradie discovery:
+  - extended `GET /api/v1/tradies` with combined filtering support for `category`, `suburb`, `postcode`, `min_rating`, `verified`, `featured`, `search`, and sort options
+  - added service-level query normalization and validation for filter and sort parameters
+  - refactored tradies repository list query to use safe composable SQL conditions, pagination (`page` + `limit`/`page_size`), and deterministic sorting
+  - upgraded `/tradies` page into a full discovery experience with visible filter panel, active filter chips, clear/reset controls, URL-synced filter state, and pagination controls
+  - improved tradie cards and detail page presentation for service areas and trust/reputation metadata
+  - expanded README with tradie search/filter API examples and usage guidance
+- Implemented Step 15 UI polish and UX consistency improvements:
+  - added reusable feedback components for loading, empty, and error states:
+    - `LoadingSkeleton`, `CardSkeleton`, `PageLoadingIndicator`, `TableRowSkeleton`
+    - `EmptyStateCard`
+    - `ErrorMessage`, `RetryButton`, `InlineFormError`
+  - applied shared loading/empty/error patterns across key public/customer/tradie/admin pages
+  - improved dashboard usability:
+    - customer dashboard now shows quick stats and recent jobs summary
+    - tradie dashboard now shows lead/quote summary and recent matched jobs
+    - admin dashboard loading and spacing hierarchy improved
+  - improved navigation clarity:
+    - sidebar now highlights active routes
+    - public navbar now exposes active page state and improved mobile visibility
+  - improved responsive behavior for data-heavy pages by standardizing table skeletons and overflow handling patterns
+  - improved form UX and accessibility basics:
+    - inline form error component usage in auth flows
+    - `FormField` errors now use alert semantics and hint/error IDs
+  - improved trust and listing presentation:
+    - tradie/job/admin cards now include subtle hover polish and more consistent spacing
+- Implemented Step 16 security and validation hardening:
+  - added baseline security headers middleware (`Content-Security-Policy`, `X-Content-Type-Options`, `X-Frame-Options`, `Referrer-Policy`, `X-XSS-Protection`)
+  - added configurable in-memory API rate limiting middleware with endpoint class buckets (auth, write, admin, default)
+  - added route-level role enforcement via `RequireRole` middleware and applied it across customer/tradie/admin-sensitive endpoints
+  - tightened backend request validation with additional length constraints for auth, jobs, quotes, and tradie service areas
+  - added backend input sanitization utility and normalized text sanitization across categories, customers, tradies, jobs, quotes, and reviews before persistence
+  - improved auth/admin/quote operational logging with structured, non-sensitive event logs
+  - hardened frontend session handling to clear expired tokens and strengthened form-level validation trimming/range checks across core forms
+  - added middleware/auth/sanitization tests for rate limiting, security headers, role enforcement, and sanitization behavior
+  - updated `.env(.example)`, `Makefile`, and `README.md` with security/rate-limit configuration and usage notes
